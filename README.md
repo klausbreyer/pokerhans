@@ -33,9 +33,9 @@ gh secret set DATABASE_URL --repo klausbreyer/pokerhans
 ```
 
 Paste the database URL at the prompt, for example
-`postgresql://USER:PASSWORD@HOST:5432/pokerhans?ssl=true`.
-Percent-encode special characters in credentials. `ssl=true` enables TLS with
-certificate and hostname verification. Production enables TLS by default.
+`postgresql://USER:PASSWORD@HOST:5432/pokerhans`.
+Percent-encode special characters in credentials. Production always uses TLS
+with certificate and hostname verification and ignores an `ssl` URL parameter.
 For `*.your-database.de`, the bundled [Hetzner CA](priv/certs/README.md) is used.
 Use a dedicated database for Pokerhans.
 
