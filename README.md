@@ -58,12 +58,21 @@ An immediate post-restart reading does not reflect warmed memory use.
 
 Database moves require a separate migration: freeze writes, export current data,
 restore and verify it, then update Bunny and the GitHub secret together.
-Deployments reject a sidecar or a database URL that differs from Bunny's verified
-target. They never switch databases implicitly.
+Deployments reject a sidecar or a database URL whose host, port, database name or
+parameters differ from Bunny's verified target. They never switch databases implicitly.
 
 ```sh
 python3 scripts/deploy.py                    # read-only health checks
 python3 scripts/deploy.py --tag <commit>     # requires DATABASE_URL in the environment
+```
+
+To rotate the database credentials, change the password in PostgreSQL, then update
+the GitHub secret and deploy immediately. New database connections fail until the
+deployment finishes:
+
+```sh
+gh secret set DATABASE_URL --repo klausbreyer/pokerhans
+gh workflow run deploy.yml --repo klausbreyer/pokerhans --ref main
 ```
 
 ## MySQL migration

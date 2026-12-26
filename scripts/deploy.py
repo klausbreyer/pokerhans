@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import time
 import urllib.request
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,20 +39,37 @@ def validate(app, config):
     return containers["web"]
 
 
+def database_target(parsed):
+    """Return everything in a database URL that selects the database, without credentials."""
+    # Ecto lets URL parameters override the host. Production ignores only `ssl`.
+    parameters = sorted(p for p in parse_qsl(parsed.query, keep_blank_values=True) if p[0] != "ssl")
+    return {"host": parsed.hostname, "port": parsed.port or 5432,
+            "database": parsed.path, "parameters": parameters}
+
+
+def current_database_url(web):
+    return next((e["value"] for e in web.get("environmentVariables", [])
+                 if e["name"] == "DATABASE_URL"), None)
+
+
 def database_environment(web, url):
+    """Return the web environment with `url`. Credentials may change, the database may not."""
     require(bool(url and url.strip()), "DATABASE_URL is required for deployment")
     try:
         parsed = urlsplit(url)
         valid = (parsed.scheme in ("postgres", "postgresql") and parsed.hostname
                  and parsed.hostname not in ("localhost", "127.0.0.1", "::1")
                  and parsed.path not in ("", "/"))
+        target = database_target(parsed)
     except ValueError:
         valid = False
     require(valid, "DATABASE_URL must identify an external PostgreSQL database")
     environment = web.get("environmentVariables", [])
-    current = next((e["value"] for e in environment if e["name"] == "DATABASE_URL"), None)
-    require(current == url,
-            "DATABASE_URL differs from Bunny: migrate and verify the database before changing the deployment target")
+    current = database_target(urlsplit(current_database_url(web) or ""))
+    changed = [part for part in target if target[part] != current[part]]
+    # Name the changed parts only. The values can contain secrets.
+    require(not changed, f"DATABASE_URL differs from Bunny ({', '.join(changed)}): "
+            "migrate and verify the database before changing the deployment target")
     return [e for e in environment if e["name"] != "DATABASE_URL"] + [
         {"name": "DATABASE_URL", "value": url}]
 
@@ -88,11 +105,13 @@ def deploy(config, tag=None):
     old_pod = ready_pod(base)
     require(old_pod, "App must be healthy before deployment")
     if tag:
-        environment = database_environment(web, os.environ.get("DATABASE_URL"))
+        url = os.environ.get("DATABASE_URL")
+        environment = database_environment(web, url)
         image = api("POST", "/mc/registries/digest", {
             "registryId": web["imageRegistryId"], "imageNamespace": "klausbreyer",
             "imageName": "pokerhans", "tag": tag})
-        if web["imageDigest"] != image["digest"]:
+        # Rotated credentials need a rollout even when the image is unchanged.
+        if web["imageDigest"] != image["digest"] or current_database_url(web) != url:
             api("PATCH", base + "/containers/" + web["id"], {
                 "imageTag": tag, "imageDigest": image["digest"], "imagePullPolicy": "always",
                 "environmentVariables": environment})
@@ -103,7 +122,7 @@ def deploy(config, tag=None):
                 if pod and pod != old_pod:
                     current = validate(api("GET", base), config)
                     require(current["imageDigest"] == image["digest"], "Unexpected deployed image")
-                    database_environment(current, os.environ.get("DATABASE_URL"))
+                    require(current_database_url(current) == url, "Unexpected deployed DATABASE_URL")
                     break
                 time.sleep(5)
             else:
