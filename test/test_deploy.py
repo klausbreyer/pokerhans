@@ -45,6 +45,63 @@ class DeploymentTest(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(RuntimeError):
                 deploy.database_environment(web, url)
 
+    def test_accepts_rotated_credentials_for_the_same_database(self):
+        web = {"environmentVariables": [
+            {"name": "SECRET_KEY_BASE", "value": "keep"},
+            {"name": "DATABASE_URL", "value": "postgresql://user:old@db.example.com/pokerhans?ssl=true"}]}
+        # The default port and the ignored `ssl` parameter do not change the target.
+        for url in ("postgresql://user:new@db.example.com/pokerhans?ssl=true",
+                    "postgres://other:new%40@db.example.com:5432/pokerhans"):
+            with self.subTest(url=url):
+                self.assertEqual(deploy.database_environment(web, url), [
+                    {"name": "SECRET_KEY_BASE", "value": "keep"},
+                    {"name": "DATABASE_URL", "value": url}])
+
+    def test_names_the_changed_target_without_revealing_credentials(self):
+        web = {"environmentVariables": [{"name": "DATABASE_URL",
+                                        "value": "postgresql://user:oldsecret@db.example.com/pokerhans"}]}
+        for url, part in (("postgresql://user:newsecret@db2.example.com/pokerhans", "host"),
+                          ("postgresql://user:newsecret@db.example.com:5433/pokerhans", "port"),
+                          ("postgresql://user:newsecret@db.example.com/other", "database"),
+                          ("postgresql://user:newsecret@db.example.com/pokerhans?hostname=evil", "parameters")):
+            with self.subTest(part=part):
+                with self.assertRaisesRegex(RuntimeError, rf"\({part}\)") as error:
+                    deploy.database_environment(web, url)
+                self.assertNotIn("secret", str(error.exception))
+
+    def deploy_with(self, url, current_digest="sha256:same"):
+        """Run a deployment against a fake Bunny API and return the PATCH bodies."""
+        web = self.app["containerTemplates"][0]
+        web.update(id="web-id", imageRegistryId="1", imageDigest=current_digest, environmentVariables=[
+            {"name": "DATABASE_URL", "value": "postgresql://user:old@db.example.com/pokerhans"}])
+        patches = []
+
+        def api(method, path, body=None):
+            if method == "PATCH":
+                patches.append(body)
+                web.update(imageDigest=body["imageDigest"], environmentVariables=body["environmentVariables"])
+            if path.endswith("/digest"):
+                return {"digest": "sha256:same"}
+            if path.endswith("/overview"):
+                name = "new" if patches else "old"
+                return {"status": "active", "regions": [{"pods": [{"name": name, "status": "ready"}]}]}
+            return copy.deepcopy(self.app)
+
+        with patch.object(deploy, "api", side_effect=api), patch.object(deploy, "check_http"), \
+                patch.object(deploy.time, "sleep"), patch.dict(deploy.os.environ, {"DATABASE_URL": url}), \
+                patch("builtins.print"):
+            deploy.deploy({"app_id": "test"}, "commit")
+        return patches
+
+    def test_rotated_credentials_redeploy_an_unchanged_image(self):
+        url = "postgresql://user:new@db.example.com/pokerhans"
+        patches = self.deploy_with(url)
+        self.assertEqual(len(patches), 1)
+        self.assertEqual(patches[0]["environmentVariables"], [{"name": "DATABASE_URL", "value": url}])
+
+    def test_skips_an_unchanged_image_and_database_url(self):
+        self.assertEqual(self.deploy_with("postgresql://user:old@db.example.com/pokerhans"), [])
+
     def test_waits_for_rolling_update_to_settle(self):
         response = {"status": "active", "regions": [{"pods": [
             {"name": "one", "status": "ready"}, {"name": "two", "status": "ready"}]}]}
