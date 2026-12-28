@@ -54,7 +54,8 @@ See the [Mix release documentation](https://hexdocs.pm/mix/1.19.5/Mix.Tasks.Rele
 `ERL_FLAGS` limits the VM to one normal, one dirty CPU and one dirty I/O scheduler.
 This saves about 2 to 3 MB of memory compared with `+S 2:2`. Elixir code then uses
 one CPU core, and slow file operations run one at a time. To change the limits,
-edit `ERL_FLAGS` in the `Dockerfile`.
+edit `ERL_FLAGS` in the `Dockerfile`. When a new image is deployed, the deployment
+removes any `ERL_FLAGS` value stored on Bunny.
 
 Compare memory after visiting the home page, seasons and individual season pages,
 once the rolling update has settled to one ready pod. Read

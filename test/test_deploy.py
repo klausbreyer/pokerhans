@@ -37,6 +37,14 @@ class DeploymentTest(unittest.TestCase):
         self.assertEqual(deploy.database_environment({"environmentVariables": environment}, url),
                          environment)
 
+    def test_removes_the_scheduler_override_so_the_image_value_applies(self):
+        url = "postgresql://user:password@db.example.com/pokerhans"
+        web = {"environmentVariables": [{"name": "PORT", "value": "4000"},
+                                        {"name": "ERL_FLAGS", "value": "+S 2:2"},
+                                        {"name": "DATABASE_URL", "value": url}]}
+        self.assertEqual(deploy.database_environment(web, url), [
+            {"name": "PORT", "value": "4000"}, {"name": "DATABASE_URL", "value": url}])
+
     def test_refuses_missing_local_or_changed_database(self):
         web = {"environmentVariables": [{"name": "DATABASE_URL",
                                         "value": "postgresql://db.example.com/original"}]}

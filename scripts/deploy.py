@@ -70,7 +70,8 @@ def database_environment(web, url):
     # Name the changed parts only. The values can contain secrets.
     require(not changed, f"DATABASE_URL differs from Bunny ({', '.join(changed)}): "
             "migrate and verify the database before changing the deployment target")
-    return [e for e in environment if e["name"] != "DATABASE_URL"] + [
+    # The Dockerfile owns ERL_FLAGS. A value on Bunny would override it.
+    return [e for e in environment if e["name"] not in ("DATABASE_URL", "ERL_FLAGS")] + [
         {"name": "DATABASE_URL", "value": url}]
 
 
