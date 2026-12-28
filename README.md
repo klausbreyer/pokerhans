@@ -51,6 +51,11 @@ start normally, and the migration and bootstrap `eval` commands are unaffected.
 Set `RELEASE_MODE=embedded` in the container environment to restore preloading.
 See the [Mix release documentation](https://hexdocs.pm/mix/1.19.5/Mix.Tasks.Release.html#module-environment-variables).
 
+`ERL_FLAGS` limits the VM to one normal, one dirty CPU and one dirty I/O scheduler.
+This saves about 2 to 3 MB of memory compared with `+S 2:2`. Elixir code then uses
+one CPU core, and slow file operations run one at a time. To change the limits,
+edit `ERL_FLAGS` in the `Dockerfile`.
+
 Compare memory after visiting the home page, seasons and individual season pages,
 once the rolling update has settled to one ready pod. Read
 `regions[].pods[].ramUsageBytes` from `bunny api GET /mc/apps/066vxj3nesUoaZf/overview`.
