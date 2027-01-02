@@ -1,4 +1,4 @@
-# Workflow 9
+# Workflow 10
 
 Read-only copy of `~/skills/WORKFLOW.md`. The project's `AGENTS.md` takes
 precedence for project-specific rules and overrides. Treat this workflow as
@@ -47,21 +47,17 @@ the project copy as read-only.
   English docs, PR text, error messages and UI copy (strict mode for procedures
   and errors). Never use em dashes.
 
-## Git and worktrees
+## Git
 
-Keep `main` (or the project's default branch) in the primary checkout. Never
-commit on `main`. Work in a task worktree at
-`<repository-parent>/worktrees/<repository-name>/<branch-name>/`.
+Never commit on `main` (or the project's default branch).
 
-- Use `feature/<slug>` for a user-facing feature or work across multiple
-  modules. Use a short English slug for smaller changes.
-- Reuse an existing worktree for the task. Never force-remove a dirty or unmerged
-  worktree.
-- Before editing: fetch `origin/main`, fast-forward `main` in the primary
-  checkout (`git pull --ff-only origin main`), then create the worktree from
-  `origin/main` (or rebase an existing task worktree onto `origin/main`).
-- Run all project commands from the task worktree. Preserve unrelated work.
-  Stop and report conflicts instead of overwriting them.
+- Work in the checkout and on the branch that the harness provides. If you
+  create the branch yourself, use `feature/<slug>` for a user-facing feature or
+  work across multiple modules, and a short English slug for smaller changes.
+- Before editing, fetch `origin/main` and make sure that the task branch is
+  based on it.
+- Preserve unrelated work. Stop and report conflicts instead of overwriting
+  them.
 
 ## Planning and architecture decisions
 
